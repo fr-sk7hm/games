@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FlyHigh Full Screen</title>
+
+<style>
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  body{
+    overflow:hidden;
+    background:#70c5ce;
+    font-family:Arial, sans-serif;
+  }
+
+  #gameCard{
+    width:100vw;
+    height:100vh;
+    position:relative;
+    overflow:hidden;
+    background:linear-gradient(180deg,#70c5ce,#9fe0e6);
+  }
+
+  canvas{
+    width:100%;
+    height:100%;
+    display:block;
+  }
+
+  #ui{
+    position:absolute;
+    top:20px;
+    left:25px;
+    font-size:36px;
+    font-weight:800;
+    color:white;
+    z-index:5;
+    text-shadow:2px 2px 0 rgba(0,0,0,0.6);
+  }
+
+  #highScoreUI{
+    position:absolute;
+    top:20px;
+    right:25px;
+    font-size:30px;
+    font-weight:800;
+    color:yellow;
+    z-index:5;
+    text-shadow:2px 2px 0 rgba(0,0,0,0.6);
+  }
+
+  #startOverlay, #gameOver{
+    position:absolute;
+    inset:0;
+    background:rgba(0,0,0,0.6);
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    flex-direction:column;
+    gap:20px;
+    color:white;
+    font-size:28px;
+    font-weight:800;
+    z-index:10;
+  }
+
+  #gameOver{ display:none; }
+
+  .btn{
+    padding:14px 24px;
+    font-size:20px;
+    border:0;
+    border-radius:10px;
+    cursor:pointer;
+    background:#27ae60;
+    color:white;
+    font-weight:700;
+  }
+
+  #fireEffect{
+    position:absolute;
+    width:90px;
+    height:90px;
+    transform:translate(-50%,-50%);
+    display:none;
+    z-index:20;
+    pointer-events:none;
+    mix-blend-mode: screen;
+  }
+</style>
+</head>
+
+<body>
+
+<div id="gameCard">
+
+  <div id="ui"><span id="score">0</span></div>
+  <div id="highScoreUI">HS: <span id="highScore">0</span></div>
+
+  <canvas id="c"></canvas>
+
+  <img id="fireEffect" src="https://media.giphy.com/media/d4aVHC1HKnButuXC/giphy.gif">
+
+  <div id="startOverlay">
+     CHALOOOOOO  
+    <button id="startBtn" class="btn">E GADI START KRR </button>
+  </div>
+
+  <div id="gameOver">
+    💥 SAMAR KO REVIVE KRO 😭
+    <button id="restartBtn" class="btn">Restart</button>
+  </div>
+
+</div>
+
+<!-- BACKGROUND LOOP AUDIO (BHAG ARJUN) -->
+<audio id="bg" src="https://www.myinstants.com/media/sounds/bhag-arjun.mp3" preload="auto" loop></audio>
+
+<!-- CRASH AUDIO -->
+<audio id="crash" src="https://www.myinstants.com/media/sounds/cid-acp-behn-choo-86102.mp3" preload="auto"></audio>
+
+<!-- NEW START/RESTART AUDIO: CHALOO -->
+<audio id="startAudio" src="https://www.myinstants.com/media/sounds/chaloo_ObSKqYx.mp3" preload="auto"></audio>
+
+<script>
+
+// CANVAS
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+
+function resizeCanvas(){
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resizeCanvas();
+window.addEventListener("resize", resizeCanvas);
+
+// IMAGES
+const birdImg = new Image(); birdImg.src="bird.png";
+const topP = new Image(); topP.src="top-pillar.png";
+const bottomP = new Image(); bottomP.src="bottom-pillar.png";
+
+// AUDIO
+const bg = document.getElementById("bg");
+const crash = document.getElementById("crash");
+const startAudio = document.getElementById("startAudio");
+
+// FIRE
+const fire = document.getElementById("fireEffect");
+
+// SCORE
+let highScore = Number(localStorage.getItem("flyhigh_score")) || 0;
+document.getElementById("highScore").textContent = highScore;
+
+let W = canvas.width;
+let H = canvas.height;
+
+// GAME DATA
+let bird = { x:140, y:H/2, w:70, h:70, vy:0 };
+let pillars = [];
+let frame = 0, score = 0, running = false, raf;
+
+const gravity = 0.35;
+const flapPower = -7;
+const gap = 200;
+const speed = 3;
+
+const startOverlay = document.getElementById("startOverlay");
+const gameOverEl = document.getElementById("gameOver");
+const scoreEl = document.getElementById("score");
+
+// RESET GAME
+function reset(){
+  bird = { x:140, y:H/2, w:70, h:70, vy:0 };
+  pillars = [];
+  score = 0;
+  frame = 0;
+
+  scoreEl.textContent = 0;
+  gameOverEl.style.display="none";
+  fire.style.display="none";
+}
+
+// PILLARS
+function spawnPillar(){
+  const topH = Math.random()*(H-gap-160)+60;
+  pillars.push({ x:W, topH:topH, passed:false });
+}
+
+// DRAW
+function draw(){
+  ctx.clearRect(0,0,W,H);
+
+  for (let p of pillars){
+    ctx.drawImage(topP, p.x, 0, 120, p.topH);
+    ctx.drawImage(bottomP, p.x, p.topH+gap, 120, H-(p.topH+gap));
+  }
+
+  ctx.save();
+  ctx.translate(bird.x+bird.w/2, bird.y+bird.h/2);
+  ctx.rotate(Math.min(0.8, bird.vy/10));
+  ctx.drawImage(birdImg, -bird.w/2, -bird.h/2, bird.w,bird.h);
+  ctx.restore();
+}
+
+// PHYSICS
+function physics(){
+  bird.vy += gravity;
+  bird.y += bird.vy;
+
+  if(bird.y + bird.h*0.45 > H) return true;
+  if(bird.y - bird.h*0.45 < 0) return true;
+
+  const bx1 = bird.x + 15;
+  const bx2 = bird.x + bird.w - 15;
+  const by1 = bird.y - bird.h/2 + 15;
+  const by2 = bird.y + bird.h/2 - 15;
+
+  for(let i=0;i<pillars.length;i++){
+    let p = pillars[i];
+    p.x -= speed;
+
+    if(!p.passed && p.x + 120 < bird.x){
+      p.passed = true;
+      score++;
+      scoreEl.textContent = score;
+
+      if(score > highScore){
+        highScore = score;
+        localStorage.setItem("flyhigh_score", highScore);
+        document.getElementById("highScore").textContent = highScore;
+      }
+    }
+
+    if(bx2 > p.x && bx1 < p.x + 120){
+      if(by1 < p.topH || by2 > p.topH + gap){
+        return true;
+      }
+    }
+
+    if(p.x + 120 < 0){
+      pillars.splice(i,1);
+      i--;
+    }
+  }
+
+  return null;
+}
+
+// MAIN LOOP
+function gameStep(){
+  if(!running) return;
+
+  frame++;
+  if(frame % 110 === 0) spawnPillar();
+
+  let hit = physics();
+  draw();
+
+  if(hit){
+    showCrashEffect();
+    endGame();
+  } else {
+    raf = requestAnimationFrame(gameStep);
+  }
+}
+
+// FLAP
+function flap(){ bird.vy = flapPower; }
+
+// FORCE PLAY FIX FOR AUDIO
+function playSafe(audio){
+  audio.currentTime = 0;
+  audio.play().catch(()=>{
+      setTimeout(()=> audio.play(), 150);
+  });
+}
+
+// START GAME (CHALOO SOUND)
+function startGame(){
+  reset();
+  running = true;
+
+  playSafe(startAudio);  // PLAY CHALOO
+
+  playSafe(bg);          // PLAY BACKGROUND LOOP
+
+  startOverlay.style.display="none";
+  gameStep();
+}
+
+// CRASH
+function showCrashEffect(){
+  bg.pause();
+  crash.currentTime = 0;
+  crash.play();
+
+  fire.style.left = (bird.x + bird.w/2) + "px";
+  fire.style.top = (bird.y + bird.h/2) + "px";
+  fire.style.display = "block";
+}
+
+// END GAME
+function endGame(){
+  running = false;
+  cancelAnimationFrame(raf);
+  setTimeout(()=> gameOverEl.style.display="flex", 500);
+}
+
+// BUTTONS
+document.getElementById("startBtn").onclick = startGame;
+
+document.getElementById("restartBtn").onclick = ()=>{
+  playSafe(startAudio);
+  playSafe(bg);
+  startOverlay.style.display="flex";
+};
+
+// CONTROLS
+canvas.addEventListener("mousedown", ()=>{ if(!running) startGame(); flap(); });
+canvas.addEventListener("touchstart",(e)=>{ e.preventDefault(); if(!running) startGame(); flap(); });
+
+document.addEventListener("keydown",(e)=>{
+  if(e.code === "Space"){
+    if(!running) startGame();
+    flap();
+  }
+});
+</script>
+
+</body>
+</html>
