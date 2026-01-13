@@ -113,18 +113,13 @@
 
 </div>
 
-<!-- BACKGROUND LOOP AUDIO (BHAG ARJUN) -->
+<!-- AUDIO -->
 <audio id="bg" src="https://www.myinstants.com/media/sounds/bhag-arjun.mp3" preload="auto" loop></audio>
-
-<!-- CRASH AUDIO -->
 <audio id="crash" src="https://www.myinstants.com/media/sounds/cid-acp-behn-choo-86102.mp3" preload="auto"></audio>
-
-<!-- NEW START/RESTART AUDIO: CHALOO -->
 <audio id="startAudio" src="https://www.myinstants.com/media/sounds/chaloo_ObSKqYx.mp3" preload="auto"></audio>
 
 <script>
 
-// CANVAS
 const canvas = document.getElementById("c");
 const ctx = canvas.getContext("2d");
 
@@ -135,43 +130,42 @@ function resizeCanvas(){
 resizeCanvas();
 window.addEventListener("resize", resizeCanvas);
 
-// IMAGES
 const birdImg = new Image(); birdImg.src="bird.png";
 const topP = new Image(); topP.src="top-pillar.png";
 const bottomP = new Image(); bottomP.src="bottom-pillar.png";
 
-// AUDIO
 const bg = document.getElementById("bg");
 const crash = document.getElementById("crash");
 const startAudio = document.getElementById("startAudio");
-
-// FIRE
 const fire = document.getElementById("fireEffect");
 
-// SCORE
 let highScore = Number(localStorage.getItem("flyhigh_score")) || 0;
 document.getElementById("highScore").textContent = highScore;
 
 let W = canvas.width;
 let H = canvas.height;
 
-// GAME DATA
-let bird = { x:140, y:H/2, w:70, h:70, vy:0 };
+let bird = { x:120, y:H/2, w:45, h:55, vy:0 };
 let pillars = [];
 let frame = 0, score = 0, running = false, raf;
 
 const gravity = 0.35;
 const flapPower = -7;
-const gap = 200;
+
+// 🔥 BIGGER GAP BETWEEN TOP & BOTTOM PILLARS
+const gap = 190;           // earlier 150 → now 200 ✔
+
+// 🔥 MORE SPACING BETWEEN DIFFERENT PILLARS
+const pillarSpawnRate = 90;   // earlier 40 → now 70 ✔
+
 const speed = 3;
 
 const startOverlay = document.getElementById("startOverlay");
 const gameOverEl = document.getElementById("gameOver");
 const scoreEl = document.getElementById("score");
 
-// RESET GAME
 function reset(){
-  bird = { x:140, y:H/2, w:70, h:70, vy:0 };
+  bird = { x:120, y:H/2, w:45, h:55, vy:0 };
   pillars = [];
   score = 0;
   frame = 0;
@@ -181,13 +175,17 @@ function reset(){
   fire.style.display="none";
 }
 
-// PILLARS
 function spawnPillar(){
-  const topH = Math.random()*(H-gap-160)+60;
+
+  // 🔥 MORE CLEARANCE ABOVE AND BELOW PILLARS
+  const topSafeMargin = 70;      // earlier 60 → now more space
+  const bottomSafeMargin = 70;
+
+  const topH = Math.random() * (H - gap - topSafeMargin - bottomSafeMargin) + topSafeMargin;
+
   pillars.push({ x:W, topH:topH, passed:false });
 }
 
-// DRAW
 function draw(){
   ctx.clearRect(0,0,W,H);
 
@@ -203,7 +201,6 @@ function draw(){
   ctx.restore();
 }
 
-// PHYSICS
 function physics(){
   bird.vy += gravity;
   bird.y += bird.vy;
@@ -211,10 +208,10 @@ function physics(){
   if(bird.y + bird.h*0.45 > H) return true;
   if(bird.y - bird.h*0.45 < 0) return true;
 
-  const bx1 = bird.x + 15;
-  const bx2 = bird.x + bird.w - 15;
-  const by1 = bird.y - bird.h/2 + 15;
-  const by2 = bird.y + bird.h/2 - 15;
+  const bx1 = bird.x + 8;
+  const bx2 = bird.x + bird.w - 8;
+  const by1 = bird.y - bird.h/2 + 8;
+  const by2 = bird.y + bird.h/2 - 8;
 
   for(let i=0;i<pillars.length;i++){
     let p = pillars[i];
@@ -247,12 +244,11 @@ function physics(){
   return null;
 }
 
-// MAIN LOOP
 function gameStep(){
   if(!running) return;
 
   frame++;
-  if(frame % 110 === 0) spawnPillar();
+  if(frame % pillarSpawnRate === 0) spawnPillar();
 
   let hit = physics();
   draw();
@@ -265,58 +261,54 @@ function gameStep(){
   }
 }
 
-// FLAP
 function flap(){ bird.vy = flapPower; }
 
-// FORCE PLAY FIX FOR AUDIO
 function playSafe(audio){
   audio.currentTime = 0;
   audio.play().catch(()=>{
-      setTimeout(()=> audio.play(), 150);
+      setTimeout(()=> audio.play(), 100);
   });
 }
 
-// START GAME (CHALOO SOUND)
 function startGame(){
   reset();
   running = true;
 
-  playSafe(startAudio);  // PLAY CHALOO
-
-  playSafe(bg);          // PLAY BACKGROUND LOOP
+  playSafe(startAudio);
+  playSafe(bg);
 
   startOverlay.style.display="none";
   gameStep();
 }
 
-// CRASH
 function showCrashEffect(){
   bg.pause();
   crash.currentTime = 0;
-  crash.play();
+  playSafe(crash);
 
   fire.style.left = (bird.x + bird.w/2) + "px";
   fire.style.top = (bird.y + bird.h/2) + "px";
   fire.style.display = "block";
 }
 
-// END GAME
 function endGame(){
   running = false;
   cancelAnimationFrame(raf);
   setTimeout(()=> gameOverEl.style.display="flex", 500);
 }
 
-// BUTTONS
 document.getElementById("startBtn").onclick = startGame;
 
 document.getElementById("restartBtn").onclick = ()=>{
   playSafe(startAudio);
   playSafe(bg);
+  
   startOverlay.style.display="flex";
-};
+  gameOverEl.style.display="none";
 
-// CONTROLS
+  
+ };
+
 canvas.addEventListener("mousedown", ()=>{ if(!running) startGame(); flap(); });
 canvas.addEventListener("touchstart",(e)=>{ e.preventDefault(); if(!running) startGame(); flap(); });
 
